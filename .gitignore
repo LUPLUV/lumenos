@@ -1,0 +1,23 @@
+# Build & Wails caches
+.task/
+.wails/
+bin/
+*.syso
+build/linux/appimage/build/
+build/linux/appimage/lumenos
+build/linux/appimage/lumenos.png
+build/linux/lumenos.desktop
+build/windows/nsis/*-installer.exe
+build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
+
+# Frontend
+frontend/dist/
+frontend/node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

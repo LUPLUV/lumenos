@@ -1,0 +1,248 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag (e.g. v0.1.0). Leave empty for a test build without creating a GitHub Release."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  WAILS_VERSION: v3.1.0
+
+jobs:
+  prepare:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      publish_draft: ${{ steps.meta.outputs.publish_draft }}
+    steps:
+      - id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            PUBLISH="true"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+            PUBLISH="true"
+          else
+            TAG="dev-${GITHUB_SHA::7}"
+            PUBLISH="false"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "publish_draft=${PUBLISH}" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    name: Build macOS (Universal)
+    needs: prepare
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails v3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build Universal .app and .dmg
+        run: |
+          wails3 task darwin:package:universal
+          wails3 task darwin:create:dmg
+
+      - name: Stage macOS release asset
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p dist-release
+          DMG=$(ls bin/*.dmg | head -n 1)
+          cp "$DMG" "dist-release/LumenOS-${VERSION}-macos-universal.dmg"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumenos-macos
+          path: dist-release/*
+          if-no-files-found: error
+
+  build-ubuntu:
+    name: Build Ubuntu (.deb + .AppImage)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    env:
+      GOARCH: amd64
+      GIT_COMMITTER_NAME: LumenOS CI
+      GIT_COMMITTER_EMAIL: ci@lumenos.local
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux WebKit/GTK4 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            file
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails v3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Set package version in nfpm.yaml
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          # Debian versions must start with a digit.
+          DEB_VER="${VERSION}"
+          if [[ ! "$DEB_VER" =~ ^[0-9] ]]; then
+            DEB_VER="0.0.0-${DEB_VER}"
+          fi
+          sed -i "s/^version:.*/version: \"${DEB_VER}\"/" build/linux/nfpm/nfpm.yaml
+
+      - name: Build .deb and .AppImage
+        run: |
+          wails3 task linux:create:deb
+          wails3 task linux:create:appimage
+
+      - name: Stage Ubuntu release assets
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p dist-release
+          DEB=$(ls bin/*.deb | head -n 1)
+          APPIMAGE=$(ls bin/*.AppImage | head -n 1)
+          cp "$DEB" "dist-release/LumenOS-${VERSION}-ubuntu-amd64.deb"
+          cp "$APPIMAGE" "dist-release/LumenOS-${VERSION}-linux-amd64.AppImage"
+
+      - name: Upload Ubuntu artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumenos-ubuntu
+          path: dist-release/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (NSIS installer + portable .zip)
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails v3 CLI
+        shell: pwsh
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        shell: pwsh
+        run: npm ci
+
+      - name: Build Windows binary and NSIS installer
+        shell: pwsh
+        run: wails3 task windows:create:nsis:installer ARCH=amd64
+
+      - name: Stage Windows release assets
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          $installer = Get-ChildItem -Path build/windows/nsis, bin -Filter "*installer*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $installer) {
+            throw "NSIS installer not found in build/windows/nsis or bin"
+          }
+          Copy-Item $installer.FullName "dist-release/LumenOS-${env:VERSION}-windows-amd64-installer.exe"
+          Compress-Archive -Path "bin/lumenos.exe" -DestinationPath "dist-release/LumenOS-${env:VERSION}-windows-amd64-portable.zip" -Force
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumenos-windows
+          path: dist-release/*
+          if-no-files-found: error
+
+  release:
+    name: Create Draft GitHub Release
+    needs: [prepare, build-macos, build-ubuntu, build-windows]
+    if: needs.prepare.outputs.publish_draft == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Create Draft Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: LumenOS ${{ needs.prepare.outputs.tag }}
+          draft: true
+          generate_release_notes: true
+          files: release-assets/*

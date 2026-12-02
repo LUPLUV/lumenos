@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+/* LumenOS "Lighting Console" theme: dark by default, high contrast, compact.
+   Tokens follow the shadcn/ui naming convention so `shadcn add` components
+   pick them up unchanged. */
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.375rem;
+
+  --background: #08090b;
+  --foreground: #e8eaed;
+  --card: #101216;
+  --card-foreground: #e8eaed;
+  --popover: #14171c;
+  --popover-foreground: #e8eaed;
+  --primary: #ffb020; /* console amber */
+  --primary-foreground: #120c00;
+  --secondary: #1b1e24;
+  --secondary-foreground: #e8eaed;
+  --muted: #171a1f;
+  --muted-foreground: #8b93a1;
+  --accent: #222731;
+  --accent-foreground: #f4f5f7;
+  --destructive: #ff4d4f;
+  --destructive-foreground: #ffffff;
+  --success: #3ddc84;
+  --warning: #ffb020;
+  --info: #3ab8ff;
+  --border: #262a32;
+  --input: #2c313a;
+  --ring: #ffb020;
+
+  /* Console specific */
+  --panel: #0d0f12;
+  --fader-track: #050607;
+  --fader-fill: #ffb020;
+  --fader-fill-ltp: #3ab8ff;
+  --level: #ffd27a;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-panel: var(--panel);
+  --color-fader-track: var(--fader-track);
+  --color-fader-fill: var(--fader-fill);
+  --color-fader-fill-ltp: var(--fader-fill-ltp);
+  --color-level: var(--level);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 13px;
+    line-height: 1.35;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  /* All numbers on a console must not jitter. */
+  .font-mono,
+  .num {
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #2a2f38;
+    border-radius: 8px;
+    border: 2px solid var(--background);
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* Draggable title area on macOS (hidden inset title bar). */
+.drag-region {
+  --wails-draggable: drag;
+}
+.no-drag {
+  --wails-draggable: no-drag;
+}
